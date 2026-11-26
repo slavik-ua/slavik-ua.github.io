@@ -226,15 +226,24 @@ export default function edgeOrbit() {
     };
     const onGlobe = new Uint8Array(N);
     const texI = new Float32Array(N), texJ = new Float32Array(N);
-    const depth = new Float32Array(N);
-    const toSun = new Float32Array(N);
+    // Cache lighting that depends on screen position, rather than orbit time.
+    const baseR = new Float64Array(N), baseG = new Float64Array(N), baseB = new Float64Array(N);
+    const groundDim = new Float64Array(N), sunGlow = new Float64Array(N), sunStreak = new Float64Array(N);
     const stars = new Float32Array(N);
+    const sunSin = Math.sin(SUN_A), sunCos = Math.cos(SUN_A);
     for (let r = 0; r < H; r++) {
         for (let x = 0; x < W; x++) {
             const k = r * W + x;
             const sx = (x + 0.5 - CX) / R, sy = (CY - (r + 0.5)) / R;
             const d = Math.hypot(sx, sy);
-            toSun[k] = Math.hypot(x + 0.5 - SUN[0], r + 0.5 - SUN[1]);
+            const e = Math.fround(Math.abs(1 - d) * R);
+            const dx = x + 0.5 - SUN[0], dy = r + 0.5 - SUN[1];
+            const ds = Math.fround(Math.hypot(dx, dy));
+            const warm = Math.exp(-ds / 85);
+            const tan = -dx * sunSin - dy * sunCos;
+            const across = dx * sunCos - dy * sunSin;
+            sunStreak[k] = Math.exp(-((across / 0.8) ** 2)) * Math.exp(-Math.abs(tan) / 26) * 0.8;
+            sunGlow[k] = Math.exp(-ds / 1.2) * 2.6 + Math.exp(-ds / 4) * 0.55;
             if (d < 1) {
                 onGlobe[k] = 1;
                 const nz = Math.sqrt(1 - d * d);
@@ -242,12 +251,23 @@ export default function edgeOrbit() {
                 const lon = LON_C + Math.atan2(sx, sy * G[1] + nz * G[2]) / DEG;
                 texI[k] = (lon + 180) * TS - 0.5;
                 texJ[k] = (LAT1 - lat / DEG) * TS - 0.5;
-                depth[k] = (1 - d) * R;
+                const edge = Math.exp(-e / 1.2) * 0.6, haze = Math.exp(-e / 6) * 0.07;
+                const sl = Math.exp(-ds / 8) * 0.4 * Math.exp(-e / 4);
+                groundDim[k] = 1 - 0.45 * Math.exp(-e / 5);
+                baseR[k] = edge * mix(0.12, ORANGE[0] * 1.1, warm) + haze * mix(0.15, 0.9, warm) + sl * 0.95;
+                baseG[k] = edge * mix(0.2, ORANGE[1] * 1.1, warm) + haze * mix(0.25, 0.45, warm) + sl * 0.55;
+                baseB[k] = edge * mix(0.45, ORANGE[2], warm) + haze * mix(0.6, 0.12, warm) + sl * 0.2;
             }
             else {
-                depth[k] = (d - 1) * R;
-                if (hash(x, r * 3 + 11) > 0.986)
-                    stars[k] = 0.3 + 0.6 * hash(r, x + 5) ** 2;
+                const rim = Math.exp(-e / 1.3) * 0.85 + Math.exp(-e / 5) * 0.2;
+                const w = clamp(warm * 1.25);
+                baseR[k] = 0.004 + rim * mix(0.07, ORANGE[0], w);
+                baseG[k] = 0.007 + rim * mix(0.13, ORANGE[1], w);
+                baseB[k] = 0.02 + rim * mix(0.34, ORANGE[2], w);
+                if (hash(x, r * 3 + 11) > 0.986) {
+                    const brightness = Math.fround(0.3 + 0.6 * hash(r, x + 5) ** 2);
+                    stars[k] = brightness * smooth(4, 14, e) * (1 - Math.exp(-ds / 30));
+                }
             }
         }
     }
@@ -381,7 +401,7 @@ export default function edgeOrbit() {
             splat(aT, B[0] + cs * ex[0] + sn * nx, B[1] + cs * ex[1] + sn * ny, B[2] + cs * ex[2] + sn * nz, 0.5 * fade);
         }
     };
-    return (t, { color } = {}) => {
+    return (t, { color, glyphs } = {}) => {
         const spinT = (t / DAY) * 360 * TS;
         const flare = 1 + 0.08 * Math.sin((t / 12) * Math.PI * 2);
         aO.fill(0), aT.fill(0);
@@ -390,9 +410,6 @@ export default function edgeOrbit() {
         for (let r = 0; r < H; r++) {
             for (let x = 0; x < W; x++) {
                 const k = r * W + x;
-                const e = depth[k], ds = toSun[k];
-                const dawn = Math.exp(-ds / 30);
-                const warm = Math.exp(-ds / 85);
                 let cr = 0, cg = 0, cb = 0, floor = 0;
                 if (onGlobe[k]) {
                     const fi = texI[k] - spinT, fj = texJ[k];
@@ -407,33 +424,24 @@ export default function edgeOrbit() {
                         const g = Math.min(1.2, li * 1.25);
                         cr += g * 0.95, cg += g * (0.6 + 0.25 * g), cb += g * (0.22 + 0.35 * g * g);
                     }
-                    const edge = Math.exp(-e / 1.2) * 0.6, haze = Math.exp(-e / 6) * 0.07;
-                    const dim = 1 - 0.45 * Math.exp(-e / 5);
-                    cr = cr * dim + edge * mix(0.12, ORANGE[0] * 1.1, warm) + haze * mix(0.15, 0.9, warm);
-                    cg = cg * dim + edge * mix(0.2, ORANGE[1] * 1.1, warm) + haze * mix(0.25, 0.45, warm);
-                    cb = cb * dim + edge * mix(0.45, ORANGE[2], warm) + haze * mix(0.6, 0.12, warm);
-                    const sl = Math.exp(-ds / 8) * 0.4 * Math.exp(-e / 4);
-                    cr += sl * 0.95, cg += sl * 0.55, cb += sl * 0.2;
+                    const dim = groundDim[k];
+                    cr = cr * dim + baseR[k];
+                    cg = cg * dim + baseG[k];
+                    cb = cb * dim + baseB[k];
                     floor = 0.06;
                 }
                 else {
-                    const rim = Math.exp(-e / 1.3) * 0.85 + Math.exp(-e / 5) * 0.2;
-                    const w = clamp(warm * 1.25);
-                    cr = 0.004 + rim * mix(0.07, ORANGE[0], w);
-                    cg = 0.007 + rim * mix(0.13, ORANGE[1], w);
-                    cb = 0.02 + rim * mix(0.34, ORANGE[2], w);
+                    cr = baseR[k];
+                    cg = baseG[k];
+                    cb = baseB[k];
                     const st = stars[k];
                     if (st) {
                         const tw = 0.7 + 0.3 * Math.sin((t / 24) * Math.PI * 2 * (1 + ((k * 7) & 3)) + k);
-                        const s = st * tw * smooth(4, 14, e) * (1 - dawn);
+                        const s = st * tw;
                         cr = Math.max(cr, s * 0.85), cg = Math.max(cg, s * 0.9), cb = Math.max(cb, s);
                     }
                 }
-                const dx = x + 0.5 - SUN[0], dy = r + 0.5 - SUN[1];
-                const tan = -dx * Math.sin(SUN_A) - dy * Math.cos(SUN_A);
-                const across = dx * Math.cos(SUN_A) - dy * Math.sin(SUN_A);
-                const streak = Math.exp(-((across / 0.8) ** 2)) * Math.exp(-Math.abs(tan) / 26) * 0.8;
-                const sun = (Math.exp(-ds / 1.2) * 2.6 + Math.exp(-ds / 4) * 0.55) * flare;
+                const streak = sunStreak[k], sun = sunGlow[k] * flare;
                 cr += sun + streak, cg += sun * 0.85 + streak * 0.62, cb += sun * 0.62 + streak * 0.22;
                 const req = aO[k] + aT[k];
                 let pin = -1;
@@ -448,8 +456,11 @@ export default function edgeOrbit() {
                 const peak = Math.max(cr, cg, cb, 1e-4);
                 const level = clamp(floor + (1 - floor) * Math.pow(peak, 0.85) * 0.98);
                 const step = Math.max(0, Math.min(3, Math.round(level * 3 + BAYER[(r & 3) * 4 + (x & 3)])));
-                out[k] = DOTS[step];
-                if (color) {
+                if (glyphs)
+                    glyphs[k] = step;
+                else
+                    out[k] = DOTS[step];
+                if (color && (step || !glyphs)) {
                     if (pin >= 0 && step)
                         color[k] = pin;
                     else {
@@ -460,6 +471,8 @@ export default function edgeOrbit() {
                 }
             }
         }
+        if (glyphs)
+            return;
         const lines = [];
         for (let r = 0; r < H; r++)
             lines.push(out.slice(r * W, (r + 1) * W).join(""));
