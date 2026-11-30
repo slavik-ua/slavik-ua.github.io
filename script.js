@@ -45,7 +45,7 @@ const motion = matchMedia('(prefers-reduced-motion: reduce)');
 const timeouts = new Set();
 function later(fn, delay) { const id = setTimeout(() => { timeouts.delete(id); fn(); }, delay); timeouts.add(id); return id; }
 const typeLine = document.querySelector('#type-line');
-const phrases = ['backend systems', 'network protocols', 'performance'];
+const phrases = ['Golang', 'backend systems', 'network protocols', 'performance'];
 let phrase = 0;
 let profileVisible = false;
 let profileInitialized = false;
@@ -88,65 +88,45 @@ for (const element of document.querySelectorAll('[data-scramble]')) {
   element.addEventListener('pointerenter', scramble); element.addEventListener('focus', scramble);
 }
 
-const shortcutElements = [...document.querySelectorAll('[data-shortcut]')];
-const shortcutLinks = new Map(shortcutElements.map(link => [link.dataset.shortcut, link]));
-const shortcutToggle = document.querySelector('#shortcut-toggle');
 const sections = [...document.querySelectorAll('main section[id]')];
 let sectionDestination = null;
 for (const event of ['wheel', 'touchstart', 'pointerdown', 'click', 'popstate']) {
   addEventListener(event, () => { sectionDestination = null; }, { passive: true });
 }
-let shortcutsEnabled = true;
-try { shortcutsEnabled = localStorage.getItem('portfolio-shortcuts') !== 'off'; } catch {}
-function applyShortcuts() {
-  shortcutToggle.hidden = false;
-  shortcutToggle.textContent = `Shortcuts: ${shortcutsEnabled ? 'on' : 'off'}`;
-  shortcutToggle.setAttribute('aria-pressed', String(shortcutsEnabled));
-  shortcutToggle.title = shortcutsEnabled ? 'Turn off keyboard navigation (letters and ↑/↓)' : 'Turn on keyboard navigation (letters and ↑/↓)';
-  if (shortcutsEnabled) document.querySelector('main').setAttribute('aria-keyshortcuts', 'ArrowUp ArrowDown');
-  else document.querySelector('main').removeAttribute('aria-keyshortcuts');
-  document.querySelectorAll('.shortcut-key').forEach(key => { key.hidden = !shortcutsEnabled; });
-  for (const link of shortcutElements) {
-    const label = link.dataset.shortcutLabel;
-    if (shortcutsEnabled) link.setAttribute('aria-keyshortcuts', link.dataset.shortcut.toUpperCase());
-    else link.removeAttribute('aria-keyshortcuts');
-    link.title = shortcutsEnabled ? `${label} (${link.dataset.shortcut.toUpperCase()})` : label;
-  }
-}
-applyShortcuts();
-shortcutToggle.addEventListener('click', () => {
-  shortcutsEnabled = !shortcutsEnabled;
-  try { localStorage.setItem('portfolio-shortcuts', shortcutsEnabled ? 'on' : 'off'); } catch {}
-  applyShortcuts();
-});
-addEventListener('storage', event => {
-  if (event.key === 'portfolio-shortcuts' || event.key === null) {
-    shortcutsEnabled = event.newValue !== 'off';
-    applyShortcuts();
-  }
-});
 document.addEventListener('keydown', event => {
   if (['PageUp', 'PageDown', 'Home', 'End', ' '].includes(event.key)) sectionDestination = null;
-  if (!shortcutsEnabled || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey || event.repeat || event.isComposing || event.defaultPrevented) return;
+  if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey || event.repeat || event.isComposing || event.defaultPrevented) return;
   if (event.target instanceof Element && event.target.closest('input, textarea, select, [contenteditable]:not([contenteditable="false"]), [role="textbox"]')) return;
   if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
     if (event.target instanceof Element && event.target.closest('summary, [role="slider"], [role="combobox"], [role="spinbutton"]')) return;
-    const current = sectionDestination || sections.reduce((active, section) => section.getBoundingClientRect().top <= innerHeight * .3 ? section : active, sections[0]);
-    const index = sections.indexOf(current) + (event.key === 'ArrowDown' ? 1 : -1);
-    const target = sections[Math.max(0, Math.min(sections.length - 1, index))];
+    const scrollTop = window.scrollY;
+    const scroller = document.scrollingElement;
+    const scrollLimit = scroller.scrollHeight - scroller.clientHeight;
+    const atBottom = scrollTop >= scrollLimit - 1;
+    const visibleSection = sections.reduce((active, section) => {
+      // Follow the section at the top even when the next heading is already visible.
+      return section.getBoundingClientRect().top <= 24 ? section : active;
+    }, sections[0]);
+    const current = sectionDestination || (atBottom ? sections[sections.length - 1] : visibleSection);
+    const scrollStop = section => {
+      const marginTop = parseFloat(getComputedStyle(section).scrollMarginTop) || 0;
+      const top = scrollTop + section.getBoundingClientRect().top - marginTop;
+      return Math.round(Math.max(0, Math.min(top, scrollLimit)));
+    };
+    const currentStop = scrollStop(current);
+    const direction = event.key === 'ArrowDown' ? 1 : -1;
+    let index = sections.indexOf(current) + direction;
+    // Near the footer, several sections can land at the same scroll limit.
+    while (sections[index] && scrollStop(sections[index]) === currentStop) index += direction;
+    const target = sections[index];
     event.preventDefault();
+    if (!target) return;
     location.hash = target.id;
     target.scrollIntoView({ block: 'start' });
     target.focus({ preventScroll: true });
     sectionDestination = target;
     return;
   }
-  const link = shortcutLinks.get(event.key.toLowerCase());
-  if (!link) return;
-  event.preventDefault();
-  link.click();
-  sectionDestination = document.querySelector(link.hash);
-  sectionDestination?.focus({ preventScroll: true });
 });
 const ticker = document.querySelector('.availability-ticker');
 if (ticker) {
