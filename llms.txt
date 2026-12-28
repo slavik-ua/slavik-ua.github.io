@@ -1,17 +1,18 @@
 # Viacheslav-Illia Detsyk
 
-> Third-year Informatics and Computer Engineering student at FEUP, University of Porto. Based in Porto, Portugal. Seeking a backend engineering internship.
+> Third-year Informatics and Computer Engineering student at FEUP, University of Porto. Based in Porto, Portugal. Focused on Go, backend systems, and networking. Seeking a software engineering internship.
 
 ## Education
 
 - B.S. in Informatics and Computer Engineering, FEUP.
 - Expected graduation: February 2028.
+- Relevant coursework: Algorithms and Data Structures, Databases, Operating Systems, Software Design & Testing (Java), Software Engineering.
 
 ## Selected personal projects
 
-- [OBMINNIK](https://github.com/slavik-ua/obminnik): Go trading platform with a limit order book, price-time priority, partial fills, cancellation, fixed-point settlement, PostgreSQL transactions, an outbox relay, Kafka-compatible Redpanda, Redis Pub/Sub, WebSockets, Prometheus, Grafana, and a Next.js dashboard.
+- [OBMINNIK](https://github.com/slavik-ua/obminnik): Go event-driven trading platform with a limit order book, price-time priority, partial fills, cancellation, 8-decimal fixed-point balance and trade settlement, batched PostgreSQL updates with UNNEST, and a transactional outbox relay to Kafka-compatible Redpanda. Redis Pub/Sub and WebSockets feed a Next.js dashboard, and latency and runtime metrics are instrumented with Prometheus and Grafana. Load tests report 4.7 μs average match time, 10.3 ms average end-to-end latency, 72% fewer allocations (340 MB → 95 MB), and 80% fewer live heap objects via trade-buffer reuse and order pooling.
 - [BitTorrent client](https://github.com/slavik-ua/BitTorrentClient): Go client with bencode parsing, HTTP/UDP trackers, peer protocol over TCP sockets, concurrent downloads, SHA-1 piece verification, retries, cancellation, and resume. Tested with scripted peers, Go's race detector, and a local tracker and Transmission peers. The local test network runs with Docker Compose.
-- [HTTP/1.1 server](https://github.com/slavik-ua/httpfromtcp): Go server using TCP sockets with custom request parsing, a state-aware response writer, chunked responses, static files, and a streaming proxy that emits a SHA-256 checksum in HTTP trailers.
+- [HTTP/1.1 server](https://github.com/slavik-ua/httpfromtcp): Go server using TCP sockets directly, with custom request parsing, a state-aware response writer that enforces status → headers → body ordering, chunked streaming, static file serving, and a streaming proxy endpoint that computes SHA-256 checksums while forwarding data and sends them in HTTP trailers so clients can verify data integrity.
 
 ## Open-source contribution
 
